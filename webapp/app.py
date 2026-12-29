@@ -27,7 +27,7 @@ from functools import wraps
 from pathlib import Path
 
 from flask import (Flask, Response, abort, flash, g, jsonify, redirect,
-                   render_template, render_template_string, request, session, url_for)
+                   render_template, request, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 
 # A hard-killed worker burns one job attempt when its lease is recovered.
@@ -627,50 +627,6 @@ def register():
             return redirect(url_for("login"))
 
     return render_template("auth.html", view="signup")
-
-
-@app.route('/admin/reset-password', methods=['GET', 'POST'])
-def admin_password_reset_web():
-    # One-time browser reset for the existing admin, enabled by a Render secret.
-    reset_token = os.environ.get('XNF_ADMIN_RESET_TOKEN', '')
-    if not reset_token:
-        abort(404)
-    db = get_db()
-    used = db.execute("SELECT value FROM settings WHERE key = 'admin_reset_used'").fetchone()
-    if used and used['value'] == '1':
-        return 'This one-time admin reset link has already been used.', 410
-
-    page = '''<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin password reset</title>
-    <body style="font:16px system-ui;max-width:420px;margin:8vh auto;padding:20px;background:#111;color:#eee"><h2>STAR CRAFTS - Admin Reset</h2>
-    <form method="post" style="display:grid;gap:12px"><input type="hidden" name="_csrf" value="{{ csrf }}">
-    <label>One-time reset token<input name="token" type="password" required style="display:block;width:100%;padding:12px;box-sizing:border-box"></label>
-    <label>Admin username<input name="username" autocomplete="username" required style="display:block;width:100%;padding:12px;box-sizing:border-box"></label>
-    <label>New password (minimum 8 characters)<input name="password" type="password" minlength="8" required style="display:block;width:100%;padding:12px;box-sizing:border-box"></label>
-    <label>Confirm new password<input name="confirm" type="password" minlength="8" required style="display:block;width:100%;padding:12px;box-sizing:border-box"></label>
-    <button style="padding:13px;background:#d7b45b;border:0;border-radius:8px;font-weight:bold">Reset admin password</button></form>{{ message|safe }}</body></html>'''
-    message = ''
-    if request.method == 'POST':
-        supplied = request.form.get('token', '')
-        username = request.form.get('username', '').strip()
-        password = request.form.get('password', '')
-        confirm = request.form.get('confirm', '')
-        if not secrets.compare_digest(supplied, reset_token):
-            message = "<p style='color:#f88'>Invalid reset token.</p>"
-        elif len(password) < MIN_PASSWORD:
-            message = f"<p style='color:#f88'>Password must be at least {MIN_PASSWORD} characters.</p>"
-        elif password != confirm:
-            message = "<p style='color:#f88'>Passwords do not match.</p>"
-        else:
-            row = db.execute("SELECT id FROM users WHERE username = ? AND role = 'admin'", (username,)).fetchone()
-            if row is None:
-                message = "<p style='color:#f88'>Admin username not found.</p>"
-            else:
-                db.execute('UPDATE users SET password_hash = ? WHERE id = ?', (generate_password_hash(password), row['id']))
-                db.execute("INSERT INTO settings (key, value) VALUES ('admin_reset_used', '1') ON CONFLICT(key) DO UPDATE SET value = '1'")
-                db.commit()
-                message = "<p style='color:#8f8'>Password reset successful. Remove XNF_ADMIN_RESET_TOKEN from Render Environment, then sign in.</p>"
-                return render_template_string(page, csrf=csrf_token(), message=message), 200
-    return render_template_string(page, csrf=csrf_token(), message=message)
 
 
 @app.route("/login", methods=["GET", "POST"])

@@ -978,6 +978,7 @@ class Runner:
         t_ping = [time.time()]
         cmd176 = [False]
         was_online = [False]
+        match_finished = [False]
         ping_task = None
         idle_task = None
 
@@ -1182,13 +1183,21 @@ class Runner:
                     await force_ack()
                     continue
                 if data == b"":
-                    break
+                    # The UDP socket closed before the configured match window
+                    # elapsed. Do not report this disconnected account as idle.
+                    raise RuntimeError("UDP connection closed during match")
                 await handle(data)
+            match_finished[0] = True
             self._set_account(acc["id"], status="idle")
             return True
         finally:
             if was_online[0]:
-                self._set_account(acc["id"], status="idle")
+                # A cleanly completed match (or an intentional stop) returns
+                # to idle/Online. Unexpected disconnects remain Offline so the
+                # dashboard reflects the actual connection state.
+                next_status = ("idle" if match_finished[0] or self.stopped
+                               else "offline")
+                self._set_account(acc["id"], status=next_status)
             stop_udp.set()
             for task in (ping_task, idle_task):
                 if task is not None and not task.done():
