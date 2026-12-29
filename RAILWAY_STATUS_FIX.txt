@@ -1,0 +1,24 @@
+CRAFTLAND Railway status fix
+============================
+
+Changes:
+- A UDP disconnect during an active match is no longer counted as a clean
+  idle/Online result. The account is marked Offline instead.
+- A match that reaches its configured match duration returns the account to
+  idle/Online as before.
+- An intentional stop returns an account to idle/Online.
+- Gunicorn is now listed explicitly in webapp/requirements.txt.
+
+Railway deploy:
+- Keep the existing Start Command:
+  gunicorn --chdir webapp webapp.app:app --bind 0.0.0.0:$PORT --workers 1 --threads 8 --timeout 120
+- Keep your existing Railway Variables. This source archive intentionally does
+  not include a local .env file or the local Flask secret-key file.
+- Redeploy after uploading/replacing the project files.
+
+Notes:
+- Playing is counted only after the game server confirms the match join
+  (cmd=176). Online means connected/idle. Offline means a login failure or an
+  unexpected connection failure.
+- A screenshot of counts alone cannot guarantee live game-server state; verify
+  after a match starts and after a connection failure.
